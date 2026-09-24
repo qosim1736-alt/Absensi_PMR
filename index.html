@@ -172,7 +172,7 @@ window.saveClass=async()=>{if(!$("className").value.trim())return;await add("cla
      <div class="card">
        <div class="att-toolbar">
          <div><h3 style="margin:0">Daftar Absensi</h3><div class="muted">${esc(className)} • ${esc(date)}${alreadySaved?" • <b>Data tersimpan — mode edit aktif</b>":""}</div></div>
-         <div class="actions"><button class="btn success" onclick="window.hadirSemua()">✅ Hadir Semua</button><button class="btn secondary" onclick="window.clearAttendance()">↺ Kosongkan</button></div>
+         <div class="actions"><button class="btn success" onclick="window.hadirSemua()">✅ Hadir Semua</button><button class="btn secondary" onclick="window.clearAttendance()">↺ Kosongkan</button><button class="btn danger" onclick="window.deleteAttendanceDate()">🗑️ Hapus Absensi Tanggal Ini</button></div>
        </div>
        <div class="notice"><b>Petunjuk:</b> pilih satu status untuk setiap siswa. Data yang sudah tersimpan otomatis muncul kembali saat kelas dan tanggal yang sama dipilih, sehingga bisa langsung diedit.</div>
        <div class="att-table-wrap"><table class="att-table"><thead><tr><th>Nama Siswa</th><th>Hadir</th><th>Izin</th><th>Sakit</th><th>Alfa</th></tr></thead><tbody id="attendanceRows">
@@ -190,6 +190,75 @@ window.saveClass=async()=>{if(!$("className").value.trim())return;await add("cla
    window.updateAttendanceSummary();toast("Semua siswa ditandai Hadir");
  };
  window.clearAttendance=()=>{document.querySelectorAll("#attendanceRows input[type='radio']").forEach(r=>r.checked=false);window.updateAttendanceSummary();toast("Pilihan absensi dikosongkan")};
+ 
+window.deleteAttendanceDate=async()=>{
+const className=$("attendanceClass")?.value||"";
+const date=$("attendanceDate")?.value||"";
+
+if(!db){
+toast("Firebase belum siap. Muat ulang halaman.");
+return;
+}
+
+if(!className){
+toast("Pilih kelas terlebih dahulu");
+return;
+}
+
+if(!date){
+toast("Pilih tanggal terlebih dahulu");
+return;
+}
+
+const items=state.attendance.filter(a=>a.date===date&&a.className===className);
+
+if(!items.length){
+toast(`Tidak ada absensi ${className} pada tanggal ${date}.`);
+return;
+}
+
+const yakin=confirm(`Hapus semua absensi kelas ${className} pada tanggal ${date}?\n\nJumlah data: ${items.length} siswa.\n\nData kelas dan siswa tidak akan terhapus.`);
+
+if(!yakin)return;
+
+const btn=[...document.querySelectorAll("#attendancePanel button")].find(b=>b.textContent.includes("Hapus Absensi"));
+
+if(btn){
+btn.disabled=true;
+btn.textContent="⏳ Menghapus...";
+}
+
+try{
+const batch=writeBatch(db);
+
+items.forEach(a=>{
+batch.delete(doc(db,"attendance",a.id));
+});
+
+await batch.commit();
+
+toast(`✅ Absensi ${className} tanggal ${date} berhasil dihapus.`);
+
+setTimeout(()=>{
+window.loadAttendanceStudents();
+},500);
+
+}catch(e){
+console.error("Hapus absensi gagal:",e);
+
+const msg=e?.code==="permission-denied"
+?"Gagal menghapus: Firestore Rules menolak akses."
+:"Gagal menghapus absensi: "+(e?.message||"periksa koneksi Firebase.");
+
+toast(msg);
+
+if(btn){
+btn.disabled=false;
+btn.textContent="🗑️ Hapus Absensi Tanggal Ini";
+}
+}
+};
+ 
  window.updateAttendanceSummary=()=>{
    const c={Hadir:0,Izin:0,Sakit:0,Alfa:0};
    document.querySelectorAll("#attendanceRows tr[data-student]").forEach(row=>{const x=row.querySelector("input[type='radio']:checked");if(x)c[x.value]++});
